@@ -2,6 +2,7 @@
 #define UICOMPONENTS_WIDGETS_H
 
 #include <uicomponents/core.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -65,17 +66,22 @@ typedef struct {
 } UicTheme;
 
 typedef enum {
-    UIC_FILL_RECT, UIC_STROKE_RECT, UIC_FILL_ELLIPSE, UIC_STROKE_ELLIPSE, UIC_LINE, UIC_TEXT
+    UIC_FILL_RECT, UIC_STROKE_RECT, UIC_FILL_ELLIPSE, UIC_STROKE_ELLIPSE, UIC_LINE, UIC_TEXT,
+    UIC_STROKE_POLYLINE          /* Open stroke with butt caps and miter joins (limit 4). */
 } UicDrawKind;
+
+typedef struct { float x, y; } UicPoint;
 
 typedef struct {
     UicDrawKind kind;
-    UicRect bounds, clip;       /* For LINE, width/height are signed deltas. */
+    UicRect bounds, clip;       /* LINE uses signed deltas. POLYLINE bounds enclose its centerline. */
     uint32_t color;
     float line_width;
     const char *text, *font_family;
     float font_size;
     bool centered;
+    const UicPoint *points;     /* POLYLINE has at least two points, valid during draw. */
+    size_t point_count;
 } UicDrawCommand;
 
 typedef struct {

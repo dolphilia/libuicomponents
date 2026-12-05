@@ -6,7 +6,7 @@ C17 の保持型 UI コアと、その上で動くボタン、チェックボッ
 | --- | --- | --- |
 | `uicomponents::core` | `<uicomponents/core.h>` | ID、親子ツリー、寿命、入力配信、フォーカス、クリップと描画順 |
 | `uicomponents::widgets` | `<uicomponents/widgets.h>` | ボタンの実行、チェックの切替、ラジオの排他選択と変更通知、テーマ付き描画 |
-| `uicomponents::classic` | `<uicomponents/classic.h>` | 通常のテキストボタンのクラシック風描画 |
+| `uicomponents::classic` | `<uicomponents/classic.h>` | 通常のテキストボタンと二値チェックボックスのクラシック風描画 |
 
 ヘッダーは C と C++ で使えます。3つのライブラリと純 C テストには AppKit、Clay、Reskia、libwindowhost の依存がありません。
 
@@ -52,6 +52,29 @@ static void paint_button(UicContext *ui, UicId button, const UicPainter *painter
 ```
 
 描画先は `UIC_FILL_RECT` と `UIC_TEXT` を受け取り、各命令の `clip` を適用します。`bounds` と `clip` は同じ論理座標系にあり、描画先で座標原点と倍率を変換します。ラベルは中央揃えで、`font_family = NULL` と `font_size = 11` が渡ります。Producer の比較では描画先で製品と同じ `caption` フォントを解決します。
+
+## クラシック風のチェックボックス
+
+`uic_checkbox` で作成した部品を `uic_classic_paint_checkbox` で描きます。`measure_caption` は描画先が用意する関数で、描画と同じ書体・サイズでラベルの幅を論理ポイント単位で返します。
+
+```c
+#include <uicomponents/classic.h>
+
+float measure_caption(void *context, const char *label, float size);
+
+static void paint_checkbox(UicContext *ui, UicId checkbox, const UicPainter *painter)
+{
+    UicWidgetInfo info;
+    if (uic_widget_info(ui, checkbox, &info)) {
+        const float size = 11;
+        const float width = info.entry.label
+            ? measure_caption(painter->data, info.entry.label, size) : 0;
+        uic_classic_paint_checkbox(&info, size, width, painter);
+    }
+}
+```
+
+描画アダプターは `UIC_STROKE_POLYLINE` を処理し、`points` の `point_count` 点を `line_width` の一本の折れ線として描きます。端はバットキャップ、継ぎ目はマイター結合です。点列は描画コールバック中に読み取り、各命令に `clip` を適用します。Producer では `Painter::stroke` に点列を渡し、`Painter::textWidth` と `UIC_TEXT` の両方で `Font::caption` と同じ文字サイズを使います。
 
 ## macOS デモ
 

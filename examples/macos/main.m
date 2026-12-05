@@ -65,6 +65,16 @@ static void DrawCommand(void *data, const UicDrawCommand *command)
                                     command->bounds.y + command->bounds.height);
             CGContextStrokePath(context);
             break;
+        case UIC_STROKE_POLYLINE:
+            CGContextSetLineCap(context, kCGLineCapButt);
+            CGContextSetLineJoin(context, kCGLineJoinMiter);
+            CGContextSetMiterLimit(context, 4);
+            CGContextBeginPath(context);
+            CGContextMoveToPoint(context, command->points[0].x, command->points[0].y);
+            for (size_t i = 1; i < command->point_count; ++i)
+                CGContextAddLineToPoint(context, command->points[i].x, command->points[i].y);
+            CGContextStrokePath(context);
+            break;
         case UIC_TEXT: {
             NSString *label = [NSString stringWithUTF8String:command->text];
             NSFont *font = command->font_family

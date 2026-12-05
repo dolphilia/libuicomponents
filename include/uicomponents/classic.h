@@ -14,6 +14,14 @@ extern "C" {
  * consume each command synchronously and keep the snapshot's strings valid. */
 void uic_classic_paint_button(const UicWidgetInfo *info, const UicPainter *painter);
 
+/* Emit a two-state checkbox from a UIC_CHECKBOX snapshot. Pass the font size
+ * and the intrinsic label width measured with the same font and size that
+ * the adapter will draw, in logical points. A zero width suppresses label
+ * focus dots. An empty label gets indicator focus dots. Each command carries
+ * the widget clip. Consume commands and polyline points during draw. */
+void uic_classic_paint_checkbox(const UicWidgetInfo *info, float font_size, float label_width,
+                                const UicPainter *painter);
+
 #ifdef __cplusplus
 }
 #endif
