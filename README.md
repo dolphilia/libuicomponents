@@ -1,0 +1,75 @@
+# libuicomponents
+
+C17 の保持型 UI コアと、その上で動くボタン、チェックボックス、ラジオグループの試作です。
+
+| CMake ターゲット | 公開ヘッダー | 担当 |
+| --- | --- | --- |
+| `uicomponents::core` | `<uicomponents/core.h>` | ID、親子ツリー、寿命、入力配信、フォーカス、クリップと描画順 |
+| `uicomponents::widgets` | `<uicomponents/widgets.h>` | ボタンの実行、チェックの切替、ラジオの排他選択と変更通知、テーマ付き描画 |
+| `uicomponents::classic` | `<uicomponents/classic.h>` | 通常のテキストボタンのクラシック風描画 |
+
+ヘッダーは C と C++ で使えます。3つのライブラリと純 C テストには AppKit、Clay、Reskia、libwindowhost の依存がありません。
+
+## ビルドとインストール
+
+CMake 3.21 以降と C17 コンパイラーを使います。外部プロジェクトの C++ 試験には C++ コンパイラーも必要です。
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$PWD/install"
+```
+
+インストール先のヘッダー、ライブラリ、CMake 設定を `find_package(uicomponents CONFIG REQUIRED)` で読み込み、用途に応じてターゲットをリンクします。独立した利用例は [tests/consumer](tests/consumer) にあります。
+
+```sh
+cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake --build build-consumer --parallel
+ctest --test-dir build-consumer --output-on-failure
+```
+
+## クラシック風のボタン
+
+`uicomponents::classic` をリンクすると、`widgets` と `core` も利用できます。既存の `app` ターゲットに組み込む場合の CMake 設定です。
+
+```cmake
+find_package(uicomponents CONFIG REQUIRED)
+target_link_libraries(app PRIVATE uicomponents::classic)
+```
+
+`uic_button` で作成したボタンの ID と、利用側の `UicPainter` を渡します。
+
+```c
+#include <uicomponents/classic.h>
+
+static void paint_button(UicContext *ui, UicId button, const UicPainter *painter)
+{
+    UicWidgetInfo info;
+    if (uic_widget_info(ui, button, &info))
+        uic_classic_paint_button(&info, painter);
+}
+```
+
+描画先は `UIC_FILL_RECT` と `UIC_TEXT` を受け取り、各命令の `clip` を適用します。`bounds` と `clip` は同じ論理座標系にあり、描画先で座標原点と倍率を変換します。ラベルは中央揃えで、`font_family = NULL` と `font_size = 11` が渡ります。Producer の比較では描画先で製品と同じ `caption` フォントを解決します。
+
+## macOS デモ
+
+```sh
+cmake -S . -B build-macos -DUICOMPONENTS_BUILD_MACOS_DEMO=ON
+cmake --build build-macos --target uicomponents_demo
+open build-macos/uicomponents_demo.app
+```
+
+日本語表示を確認する場合は、`open -n build-macos/uicomponents_demo.app --args --ja` で起動します。
+
+1. **マウス** — `Include details` をクリックしてチェックを切り替え、`Summary` または `Full report` を選びます。`Apply` を押すと現在の選択内容と適用回数が下部に出ます。`Archived` は無効です。`Apply` の上で押して枠外までドラッグして離すと適用回数は増えません。
+2. **キーボード** — Tab／Shift+Tab で有効な部品に移動します。ラジオの各有効項目もフォーカスできます。Space／Return でフォーカス中の部品を実行します。ラジオにフォーカスがあるときは矢印キーで有効な項目を巡回して選択します。Esc で押下中の入力を取り消します。
+3. **アクセシビリティ** — macOS のアクセシビリティツリーで、チェックボックス、ラジオグループとその子、ボタン、および選択値・有効状態を確認できます。有効な部品の押すアクションはマウスやキーと同じ操作を実行します。VoiceOver を使う場合はフォームを移動し、各部品の読み上げと VO+Space での実行を確認します。
+
+## ホストへの接続
+
+- 部品は `UicContext` が所有し、親を削除すると子も削除されます。同じコンテキストでは ID を再利用しません。ライブラリは単一の UI スレッドから使います。
+- ホストが論理座標で部品を配置し、ポインターとキーの押下・解放を渡します。入力先を失ったときは `uic_cancel_input` で押下を解除します。アクセシビリティには `uic_widget_info` の表示範囲と状態を公開し、押すアクションを `uic_activate` につなぎます。
+- チェックとラジオの値を外部から設定するときは `uic_checkbox_set` と `uic_radio_select` を使います。これらは通知なしで値を反映します。ユーザー操作による変更は値を確定したあと、その場で一度通知します。選択済みラジオの再実行では通知しません。通知から部品やその親を削除できます。コンテキストの破棄は通知から戻ったあとに行います。
+- ホストは `uic_widgets_paint` に `UicTheme` と描画アダプターを渡します。アダプターは描画コマンドを受け取り、各コマンドのクリップ範囲内に描きます。AppKit デモも同じ描画 API を利用します。
