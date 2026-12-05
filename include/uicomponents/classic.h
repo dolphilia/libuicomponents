@@ -22,6 +22,13 @@ void uic_classic_paint_button(const UicWidgetInfo *info, const UicPainter *paint
 void uic_classic_paint_checkbox(const UicWidgetInfo *info, float font_size, float label_width,
                                 const UicPainter *painter);
 
+/* Emit one option from a UIC_RADIO snapshot. Pass the font size and intrinsic
+ * label width in logical points, measured with the font the adapter will draw.
+ * An empty label or zero label width omits focus dots. Each command carries
+ * the widget clip. */
+void uic_classic_paint_radio(const UicWidgetInfo *info, float font_size, float label_width,
+                             const UicPainter *painter);
+
 #ifdef __cplusplus
 }
 #endif

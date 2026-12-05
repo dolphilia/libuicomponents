@@ -165,10 +165,18 @@ static void check_radio(void)
     CHECK(form.selections == 3);
     CHECK(uic_activate(ui, form.first));
     CHECK(form.selections == 4 && form.latest.selected == form.first);
+    CHECK(uic_activate(ui, form.first) && form.selections == 4);
     press(ui, UIC_KEY_SPACE);
     CHECK(form.selections == 5 && form.latest.selected == form.last);
     click(ui, form.first);
     CHECK(form.selections == 6 && form.latest.selected == form.first);
+
+    const UicRect last = info(ui, form.last).entry.clip;
+    const float x = last.x + last.width / 2, y = last.y + last.height / 2;
+    CHECK(uic_pointer(ui, UIC_POINTER_DOWN, x, y) && info(ui, form.last).entry.pressed);
+    press(ui, UIC_KEY_ESCAPE);
+    uic_pointer(ui, UIC_POINTER_UP, x, y);
+    CHECK(form.selections == 6 && uic_radio_selected(ui, form.group) == form.first);
 
     UicId other = uic_radio_group(ui, control(0, 0, 0, "Other"), NULL, NULL);
     CHECK(other);

@@ -45,6 +45,11 @@ if(BUILD_TESTING)
     target_link_libraries(uicomponents_classic_checkbox_tests PRIVATE uicomponents::classic)
     set_target_properties(uicomponents_classic_checkbox_tests PROPERTIES C_EXTENSIONS NO)
     add_test(NAME uicomponents.classic_checkbox COMMAND uicomponents_classic_checkbox_tests)
+
+    add_executable(uicomponents_classic_radio_tests tests/classic_radio.c)
+    target_link_libraries(uicomponents_classic_radio_tests PRIVATE uicomponents::classic)
+    set_target_properties(uicomponents_classic_radio_tests PROPERTIES C_EXTENSIONS NO)
+    add_test(NAME uicomponents.classic_radio COMMAND uicomponents_classic_radio_tests)
 endif()
 
 option(UICOMPONENTS_BUILD_MACOS_DEMO "Build the AppKit form demo" OFF)

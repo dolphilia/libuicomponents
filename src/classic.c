@@ -122,3 +122,52 @@ void uic_classic_paint_checkbox(const UicWidgetInfo *info, float font_size, floa
         paint_checkbox_focus(painter, clip, ink, label.x, bounds.y + 3, right, bounds.y + bounds.height - 4);
     }
 }
+
+static void fill_ellipse(const UicPainter *painter, UicRect clip, UicRect bounds, uint32_t color)
+{
+    painter->draw(painter->data, &(UicDrawCommand){
+        .kind = UIC_FILL_ELLIPSE, .bounds = bounds, .clip = clip, .color = color
+    });
+}
+
+static void paint_radio_focus(const UicPainter *painter, UicRect clip, UicRect frame, uint32_t ink)
+{
+    const float right = frame.x + frame.width - 1, bottom = frame.y + frame.height - 1;
+    for (float column = 0; column < frame.width; column += 2) {
+        fill(painter, clip, (UicRect){frame.x + column, frame.y, 1, 1}, ink);
+        fill(painter, clip, (UicRect){frame.x + column, bottom, 1, 1}, ink);
+    }
+    for (float row = 2; row < frame.height - 1; row += 2) {
+        fill(painter, clip, (UicRect){frame.x, frame.y + row, 1, 1}, ink);
+        fill(painter, clip, (UicRect){right, frame.y + row, 1, 1}, ink);
+    }
+}
+
+void uic_classic_paint_radio(const UicWidgetInfo *info, float font_size, float label_width,
+                             const UicPainter *painter)
+{
+    const UicEntry *entry = &info->entry;
+    const UicRect bounds = entry->bounds, clip = entry->clip;
+    if (info->role != UIC_RADIO || clip.width <= 0 || clip.height <= 0
+        || bounds.width <= 0 || bounds.height <= 0) return;
+
+    const float x = bounds.x + 2, y = bounds.y + (bounds.height - 11) / 2;
+    const uint32_t ink = entry->enabled ? 0xff000000 : 0xff808080;
+    fill_ellipse(painter, clip, (UicRect){x, y, 11, 11}, entry->enabled ? 0xff707070 : 0xffa0a0a0);
+    fill_ellipse(painter, clip, (UicRect){x + 1, y + 1, 9, 9},
+                 entry->enabled && !entry->pressed ? 0xffffffff : 0xfff0f0f0);
+    if (info->checked)
+        fill_ellipse(painter, clip, (UicRect){x + 3.5f, y + 3.5f, 4, 4}, ink);
+
+    const UicRect label = {bounds.x + 16, bounds.y, bounds.width - 16, bounds.height};
+    if (!entry->label || !entry->label[0] || !(label.width > 0 && font_size > 0)) return;
+    painter->draw(painter->data, &(UicDrawCommand){
+        .kind = UIC_TEXT, .bounds = label, .clip = clip, .color = ink,
+        .text = entry->label, .font_size = font_size
+    });
+    if (entry->focused && label_width > 0) {
+        UicRect frame = label;
+        frame.width = fminf(frame.width, ceilf(label_width));
+        paint_radio_focus(painter, clip, frame, ink);
+    }
+}
