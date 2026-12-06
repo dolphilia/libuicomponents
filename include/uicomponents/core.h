@@ -2,6 +2,7 @@
 #define UICOMPONENTS_CORE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -75,6 +76,17 @@ bool uic_inspect(const UicContext *ui, UicId id, UicEntry *entry);
 bool uic_contains(UicRect rect, float x, float y);
 /* Returns the topmost actionable node at the point, including disabled nodes. */
 UicId uic_hit(const UicContext *ui, float x, float y);
+
+/* A popup panel is a root node positioned in viewport coordinates. Prepare
+ * the panel hidden. Open shows it above normal roots and exposes the owner as
+ * its semantic parent. A nested popup's owner belongs to the top panel.
+ * Outside pointer-down dismisses the chain, Escape dismisses its top panel.
+ * The owner and panel must stay visible, enabled and within the viewport.
+ * Hiding, clipping or removing either dismisses it and its descendants.
+ * Closed panels are hidden. The host retains ownership of their nodes. */
+bool uic_open_popup(UicContext *ui, UicId owner, UicId panel);
+bool uic_close_popup(UicContext *ui);
+size_t uic_popup_depth(const UicContext *ui);
 
 UicId uic_focus(const UicContext *ui);
 bool uic_set_focus(UicContext *ui, UicId id); /* UIC_NONE clears focus. */

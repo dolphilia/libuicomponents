@@ -4,7 +4,7 @@ C17 の保持型 UI コアと、その上で動くボタン、チェックボッ
 
 | CMake ターゲット | 公開ヘッダー | 担当 |
 | --- | --- | --- |
-| `uicomponents::core` | `<uicomponents/core.h>` | ID、親子ツリー、寿命、入力配信、フォーカス、クリップと描画順 |
+| `uicomponents::core` | `<uicomponents/core.h>` | ID、親子ツリー、寿命、入力配信、フォーカス、クリップ、描画順、ポップアップ階層 |
 | `uicomponents::widgets` | `<uicomponents/widgets.h>` | ボタンの実行、チェックの切替、ラジオの排他選択と変更通知、テーマ付き描画 |
 | `uicomponents::classic` | `<uicomponents/classic.h>` | 通常のテキストボタン、二値チェックボックス、ラジオ選択肢のクラシック風描画 |
 
@@ -119,3 +119,19 @@ open build-macos/uicomponents_demo.app
 - ホストが論理座標で部品を配置し、ポインターとキーの押下・解放を渡します。入力先を失ったときは `uic_cancel_input` で押下を解除します。アクセシビリティには `uic_widget_info` の表示範囲と状態を公開し、押すアクションを `uic_activate` につなぎます。
 - チェックとラジオの値を外部から設定するときは `uic_checkbox_set` と `uic_radio_select` を使います。これらは通知なしで値を反映します。ユーザー操作による変更は値を確定したあと、その場で一度通知します。選択済みラジオの再実行では通知しません。通知から部品やその親を削除できます。コンテキストの破棄は通知から戻ったあとに行います。
 - ホストは `uic_widgets_paint` に `UicTheme` と描画アダプターを渡します。アダプターは描画コマンドを受け取り、各コマンドのクリップ範囲内に描きます。AppKit デモも同じ描画 API を利用します。
+
+## 親子ポップアップ
+
+パネルを論理ビューポート内のルートに置き、行はパネルの子として追加します。通常の部品と異なるホスト窓を使う場合も、同じ原点と倍率に換算してから渡します。
+
+```c
+UicId panel = uic_add(ui, (UicNode){.bounds = {120, 40, 200, 100}, .clip_children = true});
+if (panel) {
+    uic_set_visible(ui, panel, false);
+    if (uic_open_popup(ui, anchor, panel)) {
+        /* uic_visit と uic_inspect で描画、入力、AX の配置を参照する。 */
+    }
+}
+```
+
+子パネルの `anchor` には最前面のパネル内で表示中の行を渡します。`uic_visit` は通常の部品を先に、その後に開いた順のパネルを返します。入力先は `uic_hit` で後ろのパネルも含めて判定します。パネルは `UicEntry.parent` に起点を公開します。`uic_pointer` の範囲外の押下が階層全体を、`uic_key` の Esc が最前面パネルを閉じます。起点の削除・非表示・無効化・クリップも対応するパネルを閉じます。ホストは `uic_popup_depth` で変化を確認し、実ウィンドウを閉じます。ノードは `uic_remove` するか同じコンテキストで再利用できます。

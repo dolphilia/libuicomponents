@@ -32,7 +32,7 @@ if(BUILD_TESTING)
     add_executable(uicomponents_tests tests/tests.c)
     target_link_libraries(uicomponents_tests PRIVATE uicomponents::widgets)
     set_target_properties(uicomponents_tests PROPERTIES C_EXTENSIONS NO)
-    foreach(case IN ITEMS button checkbox radio cancellation lifetime paint)
+    foreach(case IN ITEMS button checkbox radio cancellation lifetime paint popup)
         add_test(NAME uicomponents.${case} COMMAND uicomponents_tests ${case})
     endforeach()
 

@@ -6,6 +6,7 @@
 
 typedef struct Node Node;
 typedef struct { Node *first, *last; } Children;
+typedef struct { UicId owner, panel, previous_focus; } Popup;
 
 struct Node {
     UicId id;
@@ -23,6 +24,9 @@ struct UicContext {
     UicRect viewport;
     UicId focus, hover, pointer_press, key_press;
     UicKey pressed_key;
+    Popup *popups;
+    size_t popup_count, popup_capacity;
+    bool dismiss_press;
 };
 
 static size_t lower_bound(const UicContext *ui, UicId id)
@@ -67,6 +71,8 @@ bool uic_contains(UicRect rect, float x, float y)
     return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
 }
 
+static const Popup *popup_for_panel(const UicContext *ui, UicId panel);
+
 static bool inspect(const UicContext *ui, const Node *node, UicEntry *entry)
 {
     UicRect bounds = node->spec.bounds;
@@ -85,8 +91,9 @@ static bool inspect(const UicContext *ui, const Node *node, UicEntry *entry)
     }
     clip = intersection(clip, ui->viewport);
     if (clip.width <= 0 || clip.height <= 0) return false;
+    const Popup *popup = node->parent ? NULL : popup_for_panel(ui, node->id);
     *entry = (UicEntry){
-        .id = node->id, .parent = node->spec.parent, .bounds = bounds, .clip = clip,
+        .id = node->id, .parent = popup ? popup->owner : node->spec.parent, .bounds = bounds, .clip = clip,
         .label = node->spec.label, .enabled = enabled, .hovered = ui->hover == node->id,
         .focused = ui->focus == node->id,
         .pressed = ui->key_press == node->id
@@ -100,14 +107,48 @@ static bool actionable(const Node *node)
     return node && node->spec.behavior && node->spec.behavior->action;
 }
 
+static const Node *root_of(const Node *node)
+{
+    while (node && node->parent) node = node->parent;
+    return node;
+}
+
+static const Popup *popup_for_panel(const UicContext *ui, UicId panel)
+{
+    for (size_t i = 0; i < ui->popup_count; ++i)
+        if (ui->popups[i].panel == panel) return &ui->popups[i];
+    return NULL;
+}
+
 static bool available(const UicContext *ui, const Node *node)
 {
     UicEntry entry;
-    return actionable(node) && inspect(ui, node, &entry) && entry.enabled;
+    return actionable(node) && (!ui->popup_count || popup_for_panel(ui, root_of(node)->id)) &&
+        inspect(ui, node, &entry) && entry.enabled;
+}
+
+static void close_popups_from(UicContext *ui, size_t first)
+{
+    if (first >= ui->popup_count) return;
+    const UicId previous = ui->popups[first].previous_focus;
+    while (ui->popup_count > first) {
+        Node *panel = find_node(ui, ui->popups[--ui->popup_count].panel);
+        if (panel) panel->visible = false;
+    }
+    uic_cancel_input(ui);
+    ui->focus = available(ui, find_node(ui, previous)) ? previous : UIC_NONE;
 }
 
 static void discard_unavailable_state(UicContext *ui)
 {
+    for (size_t i = 0; i < ui->popup_count; ++i) {
+        UicEntry owner, panel;
+        if (!uic_inspect(ui, ui->popups[i].owner, &owner) || !owner.enabled ||
+            !uic_inspect(ui, ui->popups[i].panel, &panel) || !panel.enabled) {
+            close_popups_from(ui, i);
+            break;
+        }
+    }
     if (!available(ui, find_node(ui, ui->focus))) ui->focus = UIC_NONE;
     if (!available(ui, find_node(ui, ui->hover))) ui->hover = UIC_NONE;
     if (!available(ui, find_node(ui, ui->pointer_press))) ui->pointer_press = UIC_NONE;
@@ -133,6 +174,7 @@ void uic_destroy(UicContext *ui)
 {
     if (!ui) return;
     for (size_t i = ui->count; i > 0; --i) dispose(ui->nodes[i - 1]);
+    free(ui->popups);
     free(ui->nodes);
     free(ui);
 }
@@ -268,20 +310,38 @@ bool uic_set_label(UicContext *ui, UicId id, const char *label)
     return true;
 }
 
-static const Node *next_in_tree(const Node *node)
+static const Node *next_in_branch(const Node *node, const Node *root)
 {
     if (node->visible && node->children.first) return node->children.first;
-    for (; node; node = node->parent)
+    for (; node != root; node = node->parent)
         if (node->next) return node->next;
     return NULL;
 }
 
-void uic_visit(const UicContext *ui, UicVisit visit, void *data)
+static void visit_branch(const UicContext *ui, const Node *root, UicVisit visit, void *data)
 {
-    for (const Node *node = ui->roots.first; node; node = next_in_tree(node)) {
+    for (const Node *node = root; node; node = next_in_branch(node, root)) {
         UicEntry entry;
         if (inspect(ui, node, &entry)) visit(data, &entry);
     }
+}
+
+static void visit_popups(const UicContext *ui, UicVisit visit, void *data)
+{
+    for (size_t i = 0; i < ui->popup_count; ++i)
+        visit_branch(ui, find_node(ui, ui->popups[i].panel), visit, data);
+}
+
+static void visit_contents(const UicContext *ui, UicVisit visit, void *data)
+{
+    for (const Node *root = ui->roots.first; root; root = root->next)
+        if (!popup_for_panel(ui, root->id)) visit_branch(ui, root, visit, data);
+}
+
+void uic_visit(const UicContext *ui, UicVisit visit, void *data)
+{
+    visit_contents(ui, visit, data);
+    visit_popups(ui, visit, data);
 }
 
 bool uic_inspect(const UicContext *ui, UicId id, UicEntry *entry)
@@ -290,17 +350,64 @@ bool uic_inspect(const UicContext *ui, UicId id, UicEntry *entry)
     return node && inspect(ui, node, entry);
 }
 
+typedef struct { const UicContext *ui; float x, y; UicId result; } Hit;
+
+static void hit_entry(void *data, const UicEntry *entry)
+{
+    Hit *hit = data;
+    if (!uic_contains(entry->clip, hit->x, hit->y)) return;
+    if (popup_for_panel(hit->ui, entry->id)) hit->result = UIC_NONE;
+    if (actionable(find_node(hit->ui, entry->id)))
+        hit->result = entry->id;
+}
+
 UicId uic_hit(const UicContext *ui, float x, float y)
 {
     if (!uic_contains(ui->viewport, x, y)) return UIC_NONE;
-    UicId hit = UIC_NONE;
-    for (const Node *node = ui->roots.first; node; node = next_in_tree(node)) {
-        UicEntry entry;
-        if (actionable(node) && inspect(ui, node, &entry) && uic_contains(entry.clip, x, y))
-            hit = node->id;
-    }
-    return hit;
+    Hit hit = {ui, x, y, UIC_NONE};
+    if (ui->popup_count) visit_popups(ui, hit_entry, &hit);
+    else visit_contents(ui, hit_entry, &hit);
+    return hit.result;
 }
+
+bool uic_open_popup(UicContext *ui, UicId owner_id, UicId panel_id)
+{
+    const Node *owner = find_node(ui, owner_id);
+    Node *panel = find_node(ui, panel_id);
+    UicEntry entry;
+    if (!owner || !panel || panel->parent || root_of(owner) == panel || !panel->enabled ||
+        popup_for_panel(ui, panel_id) || !inspect(ui, owner, &entry) || !entry.enabled) return false;
+    if (ui->popup_count && root_of(owner)->id != ui->popups[ui->popup_count - 1].panel) return false;
+    const UicRect bounds = intersection(panel->spec.bounds, ui->viewport);
+    if (bounds.width <= 0 || bounds.height <= 0) return false;
+    if (ui->popup_count == ui->popup_capacity) {
+        if (ui->popup_capacity > SIZE_MAX / sizeof(*ui->popups) / 2) return false;
+        const size_t capacity = ui->popup_capacity ? ui->popup_capacity * 2 : 4;
+        Popup *popups = realloc(ui->popups, capacity * sizeof(*popups));
+        if (!popups) return false;
+        ui->popups = popups;
+        ui->popup_capacity = capacity;
+    }
+    ui->popups[ui->popup_count++] = (Popup){owner_id, panel_id, ui->focus};
+    panel->visible = true;
+    uic_cancel_input(ui);
+    ui->focus = UIC_NONE;
+    for (const Node *node = panel; node; node = next_in_branch(node, panel)) {
+        if (!available(ui, node)) continue;
+        ui->focus = node->id;
+        break;
+    }
+    return true;
+}
+
+bool uic_close_popup(UicContext *ui)
+{
+    if (!ui->popup_count) return false;
+    close_popups_from(ui, ui->popup_count - 1);
+    return true;
+}
+
+size_t uic_popup_depth(const UicContext *ui) { return ui->popup_count; }
 
 UicId uic_focus(const UicContext *ui) { return ui->focus; }
 
@@ -316,14 +423,17 @@ static bool move_focus(UicContext *ui, bool backwards)
 {
     UicId first = UIC_NONE, previous = UIC_NONE;
     bool passed_focus = false;
-    for (const Node *node = ui->roots.first; node; node = next_in_tree(node)) {
-        if (!available(ui, node)) continue;
-        if (!first) first = node->id;
-        if (backwards && node->id == ui->focus && previous)
-            return uic_set_focus(ui, previous);
-        if (!backwards && passed_focus) return uic_set_focus(ui, node->id);
-        passed_focus = node->id == ui->focus;
-        previous = node->id;
+    const Node *root = ui->popup_count ? find_node(ui, ui->popups[ui->popup_count - 1].panel) : ui->roots.first;
+    for (; root; root = ui->popup_count ? NULL : root->next) {
+        for (const Node *node = root; node; node = next_in_branch(node, root)) {
+            if (!available(ui, node)) continue;
+            if (!first) first = node->id;
+            if (backwards && node->id == ui->focus && previous)
+                return uic_set_focus(ui, previous);
+            if (!backwards && passed_focus) return uic_set_focus(ui, node->id);
+            passed_focus = node->id == ui->focus;
+            previous = node->id;
+        }
     }
     const UicId target = backwards ? previous : first;
     return target && uic_set_focus(ui, target);
@@ -346,51 +456,69 @@ void uic_cancel_input(UicContext *ui)
     ui->hover = UIC_NONE;
     ui->pointer_press = UIC_NONE;
     ui->key_press = UIC_NONE;
+    ui->dismiss_press = false;
 }
 
 bool uic_pointer(UicContext *ui, UicPointer event, float x, float y)
 {
+    if (ui->dismiss_press && event == UIC_POINTER_UP) {
+        ui->dismiss_press = false;
+        return true;
+    }
+    const bool captured = ui->popup_count != 0;
     const UicId hit = event == UIC_POINTER_LEAVE ? UIC_NONE : uic_hit(ui, x, y);
     const UicId target = available(ui, find_node(ui, hit)) ? hit : UIC_NONE;
     ui->hover = target;
     if (event == UIC_POINTER_DOWN) {
+        if (captured && !hit) {
+            bool inside_panel = false;
+            for (size_t i = 0; i < ui->popup_count && !inside_panel; ++i) {
+                UicEntry panel;
+                inside_panel = uic_inspect(ui, ui->popups[i].panel, &panel) && uic_contains(panel.clip, x, y);
+            }
+            if (!inside_panel) {
+                close_popups_from(ui, 0);
+                ui->dismiss_press = true;
+            }
+        }
         ui->key_press = UIC_NONE;
         ui->pointer_press = target;
         if (target) uic_set_focus(ui, target);
     } else if (event == UIC_POINTER_UP) {
         const UicId pressed = ui->pointer_press;
         ui->pointer_press = UIC_NONE;
-        if (pressed && pressed == target) return uic_activate(ui, pressed);
+        if (pressed && pressed == target) return uic_activate(ui, pressed) || captured;
     }
-    return target != UIC_NONE;
+    return captured || target != UIC_NONE;
 }
 
 bool uic_key(UicContext *ui, UicKey key, bool down, bool repeat)
 {
+    const bool captured = ui->popup_count != 0;
     if (key == UIC_KEY_SPACE || key == UIC_KEY_ENTER) {
         if (down) {
             if (!repeat && ui->focus && !ui->key_press) {
                 ui->key_press = ui->focus;
                 ui->pressed_key = key;
             }
-            return ui->key_press != UIC_NONE;
+            return ui->key_press != UIC_NONE || captured;
         }
-        if (!ui->key_press || key != ui->pressed_key) return false;
+        if (!ui->key_press || key != ui->pressed_key) return captured;
         const UicId target = ui->key_press;
         ui->key_press = UIC_NONE;
-        return uic_activate(ui, target);
+        return uic_activate(ui, target) || captured;
     }
-    if (!down) return false;
+    if (!down) return captured;
     switch (key) {
-        case UIC_KEY_TAB: return move_focus(ui, false);
-        case UIC_KEY_BACK_TAB: return move_focus(ui, true);
+        case UIC_KEY_TAB: return move_focus(ui, false) || captured;
+        case UIC_KEY_BACK_TAB: return move_focus(ui, true) || captured;
         case UIC_KEY_ESCAPE:
-            uic_cancel_input(ui);
+            if (!uic_close_popup(ui)) uic_cancel_input(ui);
             return true;
         case UIC_KEY_LEFT:
-        case UIC_KEY_UP: return dispatch(ui, ui->focus, UIC_ACTION_PREVIOUS);
+        case UIC_KEY_UP: return dispatch(ui, ui->focus, UIC_ACTION_PREVIOUS) || captured;
         case UIC_KEY_RIGHT:
-        case UIC_KEY_DOWN: return dispatch(ui, ui->focus, UIC_ACTION_NEXT);
+        case UIC_KEY_DOWN: return dispatch(ui, ui->focus, UIC_ACTION_NEXT) || captured;
         case UIC_KEY_SPACE:
         case UIC_KEY_ENTER: break;
     }

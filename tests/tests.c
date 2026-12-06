@@ -346,11 +346,89 @@ static void check_paint(void)
     uic_destroy(ui);
 }
 
+static bool popup_action(UicContext *ui, UicId id, UicAction action, void *data)
+{
+    (void)ui;
+    if (action != UIC_ACTION_ACTIVATE) return false;
+    *(UicId *)data = id;
+    return true;
+}
+
+typedef struct { UicId ids[16]; size_t count; } VisitOrder;
+
+static void ordered_entry(void *data, const UicEntry *entry)
+{
+    VisitOrder *order = data;
+    CHECK(order->count < sizeof(order->ids) / sizeof(order->ids[0]));
+    order->ids[order->count++] = entry->id;
+}
+
+static void check_popup(void)
+{
+    UicContext *ui = uic_create(200, 130);
+    CHECK(ui);
+    UicId invoked = UIC_NONE;
+    static const UicBehavior behavior = {.action = popup_action};
+    const UicId owner = uic_add(ui, (UicNode){.bounds = {4, 4, 22, 20}, .label = "Tree row",
+        .behavior = &behavior, .data = &invoked});
+    const UicId parent = uic_add(ui, (UicNode){.bounds = {30, 30, 100, 75}, .clip_children = true});
+    const UicId sort = uic_add(ui, (UicNode){.parent = parent, .bounds = {2, 2, 95, 35}, .label = "Sort Tree",
+        .behavior = &behavior, .data = &invoked});
+    const UicId disabled = uic_add(ui, (UicNode){.parent = parent, .bounds = {2, 38, 95, 30}, .label = "Paste",
+        .behavior = &behavior, .data = &invoked});
+    const UicId child = uic_add(ui, (UicNode){.bounds = {90, 45, 115, 68}, .clip_children = true});
+    const UicId filename = uic_add(ui, (UicNode){.parent = child, .bounds = {2, 4, 110, 16}, .label = "by Filename",
+        .behavior = &behavior, .data = &invoked});
+    const UicId cover = uic_add(ui, (UicNode){.bounds = {28, 28, 155, 88}, .label = "Other content",
+        .behavior = &behavior, .data = &invoked});
+    CHECK(owner && parent && sort && disabled && child && filename && cover);
+    uic_set_visible(ui, child, false);
+    uic_set_visible(ui, parent, false);
+    uic_set_enabled(ui, disabled, false);
+    CHECK(uic_set_focus(ui, owner));
+    CHECK(uic_open_popup(ui, owner, parent));
+    CHECK(uic_popup_depth(ui) == 1 && uic_focus(ui) == sort);
+    CHECK(uic_hit(ui, 95, 51) == sort);
+    CHECK(uic_hit(ui, 43, 75) == disabled && !uic_activate(ui, disabled));
+    CHECK(!uic_activate(ui, cover));
+    CHECK(!uic_open_popup(ui, owner, child));
+    CHECK(uic_open_popup(ui, sort, child));
+    CHECK(uic_popup_depth(ui) == 2 && uic_focus(ui) == filename);
+    CHECK(uic_hit(ui, 95, 51) == filename);
+    CHECK(uic_hit(ui, 95, 66) == UIC_NONE);
+
+    UicEntry panel, row;
+    CHECK(uic_inspect(ui, child, &panel) && panel.parent == sort && panel.clip.width == 110);
+    CHECK(uic_inspect(ui, filename, &row) && row.parent == child && row.clip.width == 108);
+    VisitOrder order = {0};
+    uic_visit(ui, ordered_entry, &order);
+    CHECK(order.count == 7 && order.ids[1] == cover && order.ids[2] == parent && order.ids[5] == child);
+
+    CHECK(uic_pointer(ui, UIC_POINTER_DOWN, 95, 51));
+    CHECK(uic_pointer(ui, UIC_POINTER_UP, 95, 51) && invoked == filename);
+    press(ui, UIC_KEY_ESCAPE);
+    CHECK(uic_popup_depth(ui) == 1 && uic_focus(ui) == sort && !uic_activate(ui, filename));
+    press(ui, UIC_KEY_ESCAPE);
+    CHECK(uic_popup_depth(ui) == 0 && uic_focus(ui) == owner && uic_hit(ui, 95, 51) == cover);
+    CHECK(uic_open_popup(ui, owner, parent));
+    CHECK(uic_pointer(ui, UIC_POINTER_DOWN, 9, 9) && uic_popup_depth(ui) == 0);
+    CHECK(uic_pointer(ui, UIC_POINTER_UP, 9, 9) && invoked == filename && uic_focus(ui) == owner);
+
+    CHECK(uic_open_popup(ui, owner, parent) && uic_open_popup(ui, sort, child));
+    CHECK(uic_pointer(ui, UIC_POINTER_DOWN, 95, 51));
+    uic_remove(ui, owner);
+    CHECK(!uic_popup_depth(ui) && !uic_focus(ui));
+    CHECK(!uic_inspect(ui, child, &panel) && !uic_activate(ui, filename));
+    CHECK(uic_pointer(ui, UIC_POINTER_UP, 95, 51) && invoked == filename);
+    uic_destroy(ui);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(void); } cases[] = {
         {"button", check_button}, {"checkbox", check_checkbox}, {"radio", check_radio},
-        {"cancellation", check_cancellation}, {"lifetime", check_lifetime}, {"paint", check_paint}
+        {"cancellation", check_cancellation}, {"lifetime", check_lifetime}, {"paint", check_paint},
+        {"popup", check_popup}
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
         if (argc == 2 && !strcmp(cases[i].name, argv[1])) {
