@@ -57,15 +57,13 @@ if(UICOMPONENTS_BUILD_MACOS_DEMO)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         message(FATAL_ERROR "UICOMPONENTS_BUILD_MACOS_DEMO requires macOS")
     endif()
-    enable_language(OBJC)
-    find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
-    find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
-    add_executable(uicomponents_demo MACOSX_BUNDLE examples/macos/main.m)
-    target_compile_options(uicomponents_demo PRIVATE -fobjc-arc)
+    if(NOT TARGET libcocoa::libcocoa)
+        find_package(libcocoa CONFIG REQUIRED)
+    endif()
+    add_executable(uicomponents_demo MACOSX_BUNDLE examples/macos/main.c)
     target_link_libraries(uicomponents_demo PRIVATE
-        uicomponents::widgets "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+        uicomponents::widgets libcocoa::libcocoa)
     set_target_properties(uicomponents_demo PROPERTIES
-        OBJC_STANDARD 17 OBJC_STANDARD_REQUIRED YES OBJC_EXTENSIONS NO
         MACOSX_BUNDLE_GUI_IDENTIFIER org.libuicomponents.demo
         MACOSX_BUNDLE_BUNDLE_NAME "UI Components"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
