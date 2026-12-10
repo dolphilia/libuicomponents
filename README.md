@@ -5,6 +5,7 @@ C17 の保持型 UI コアと、その上で動くボタン、チェックボッ
 | CMake ターゲット | 公開ヘッダー | 担当 |
 | --- | --- | --- |
 | `uicomponents::core` | `<uicomponents/core.h>` | ID、親子ツリー、寿命、入力配信、フォーカス、クリップ、描画順、ポップアップ階層 |
+| `uicomponents::tree` | `<uicomponents/tree.h>` | ツリー表示のモデル（項目、開閉、見えている行の一覧）。描画と入力は利用側 |
 | `uicomponents::widgets` | `<uicomponents/widgets.h>` | ボタンの実行、チェックの切替、ラジオの排他選択と変更通知、テーマ付き描画 |
 | `uicomponents::classic` | `<uicomponents/classic.h>` | 通常のテキストボタン、二値チェックボックス、ラジオ選択肢のクラシック風描画 |
 

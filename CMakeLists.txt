@@ -7,6 +7,9 @@ include(CTest)
 
 add_library(uicomponents_core STATIC src/core.c)
 add_library(uicomponents::core ALIAS uicomponents_core)
+add_library(uicomponents_tree STATIC src/tree.c)
+add_library(uicomponents::tree ALIAS uicomponents_tree)
+set_target_properties(uicomponents_tree PROPERTIES EXPORT_NAME tree)
 add_library(uicomponents_widgets STATIC src/widgets.c src/paint.c)
 add_library(uicomponents::widgets ALIAS uicomponents_widgets)
 target_link_libraries(uicomponents_widgets PUBLIC uicomponents::core)
@@ -20,7 +23,7 @@ endif()
 set_target_properties(uicomponents_core PROPERTIES EXPORT_NAME core)
 set_target_properties(uicomponents_widgets PROPERTIES EXPORT_NAME widgets)
 set_target_properties(uicomponents_classic PROPERTIES EXPORT_NAME classic)
-foreach(target IN ITEMS uicomponents_core uicomponents_widgets uicomponents_classic)
+foreach(target IN ITEMS uicomponents_core uicomponents_tree uicomponents_widgets uicomponents_classic)
     target_compile_features(${target} PUBLIC c_std_17)
     set_target_properties(${target} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
     target_include_directories(${target} PUBLIC
@@ -29,6 +32,11 @@ foreach(target IN ITEMS uicomponents_core uicomponents_widgets uicomponents_clas
 endforeach()
 
 if(BUILD_TESTING)
+    add_executable(uicomponents_tree_tests tests/tree.c)
+    target_link_libraries(uicomponents_tree_tests PRIVATE uicomponents::tree)
+    set_target_properties(uicomponents_tree_tests PROPERTIES C_EXTENSIONS NO)
+    add_test(NAME uicomponents.tree COMMAND uicomponents_tree_tests)
+
     add_executable(uicomponents_tests tests/tests.c)
     target_link_libraries(uicomponents_tests PRIVATE uicomponents::widgets)
     set_target_properties(uicomponents_tests PROPERTIES C_EXTENSIONS NO)
@@ -77,7 +85,7 @@ configure_package_config_file(cmake/uicomponentsConfig.cmake.in
 write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/uicomponentsConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMinorVersion)
 
-install(TARGETS uicomponents_core uicomponents_widgets uicomponents_classic
+install(TARGETS uicomponents_core uicomponents_tree uicomponents_widgets uicomponents_classic
     EXPORT uicomponentsTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(DIRECTORY include/uicomponents DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(EXPORT uicomponentsTargets NAMESPACE uicomponents:: DESTINATION "${package_dir}")
