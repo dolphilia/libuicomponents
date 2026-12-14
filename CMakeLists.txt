@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 
-add_library(uicomponents_core STATIC src/core.c)
+add_library(uicomponents_core STATIC src/core.c src/layout.c)
 add_library(uicomponents::core ALIAS uicomponents_core)
 add_library(uicomponents_tree STATIC src/tree.c)
 add_library(uicomponents::tree ALIAS uicomponents_tree)
@@ -32,6 +32,10 @@ foreach(target IN ITEMS uicomponents_core uicomponents_tree uicomponents_widgets
 endforeach()
 
 if(BUILD_TESTING)
+    add_executable(uicomponents_layout_tests tests/layout.c)
+    target_link_libraries(uicomponents_layout_tests PRIVATE uicomponents::core)
+    add_test(NAME uicomponents.layout COMMAND uicomponents_layout_tests)
+
     add_executable(uicomponents_tree_tests tests/tree.c)
     target_link_libraries(uicomponents_tree_tests PRIVATE uicomponents::tree)
     set_target_properties(uicomponents_tree_tests PROPERTIES C_EXTENSIONS NO)

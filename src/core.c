@@ -232,6 +232,22 @@ static void unlink_node(UicContext *ui, Node *node)
     else siblings->last = node->previous;
 }
 
+bool uic_move_before(UicContext *ui, UicId id, UicId before)
+{
+    Node *node = find_node(ui, id), *next = find_node(ui, before);
+    if (!node || (before && (!next || node->parent != next->parent))) return false;
+    if (node == next || node->next == next) return true;
+    Children *siblings = children_of(ui, node->parent);
+    unlink_node(ui, node);
+    node->previous = next ? next->previous : siblings->last;
+    node->next = next;
+    if (node->previous) node->previous->next = node;
+    else siblings->first = node;
+    if (next) next->previous = node;
+    else siblings->last = node;
+    return true;
+}
+
 void uic_remove(UicContext *ui, UicId id)
 {
     Node *root = find_node(ui, id);

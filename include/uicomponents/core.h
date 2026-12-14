@@ -59,6 +59,8 @@ void uic_resize(UicContext *ui, float width, float height);
  * The behavior table must outlive the node. An action may mutate the tree or
  * remove its node/ancestors. A dispose callback only releases its own data. */
 UicId uic_add(UicContext *ui, UicNode node);
+/* 同じ親の中で before の直前へ移動する。UIC_NONE は末尾。ID と入力状態を保持する。 */
+bool uic_move_before(UicContext *ui, UicId id, UicId before);
 void uic_remove(UicContext *ui, UicId id);
 void *uic_node_data(const UicContext *ui, UicId id, const UicBehavior *behavior);
 UicId uic_first_child(const UicContext *ui, UicId parent); /* UIC_NONE for the roots. */
