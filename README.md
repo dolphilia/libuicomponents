@@ -1,5 +1,13 @@
 # libuicomponents
 
+> [!NOTE]
+> **開発は [reml-lang/native の libuicomponents](https://github.com/reml-lang/native/tree/main/libraries/libuicomponents) に移りました。**
+> `git clone https://github.com/reml-lang/native.git` で取得し、`libraries/libuicomponents` から単独でビルドできます。依存関係とビルド方法は[移行手順](https://github.com/reml-lang/native/blob/main/docs/migration.md)を参照してください。
+>
+> [移行前の最終版 `2cb45d45`](https://github.com/dolphilia/libuicomponents/commit/2cb45d45bd6595fdf7b4c12845ad18baf83a6f24) に対応するのは[移行先の `16f0cbca`](https://github.com/reml-lang/native/tree/16f0cbcaa8e75bb9d365e9470630461984b509f5/libraries/libuicomponents) です。旧版にはその版のライセンスが適用されます。
+>
+> 外部からの変更提案・不具合報告と、脆弱性の非公開報告は現在受け付けていません。最新の受付状況は[開発案内](https://github.com/reml-lang/native/blob/main/CONTRIBUTING.md)と[セキュリティ方針](https://github.com/reml-lang/native/blob/main/SECURITY.md)で確認してください。
+
 C17 の保持型 UI コアと、その上で動くボタン、チェックボックス、ラジオグループの試作です。
 
 | CMake ターゲット | 公開ヘッダー | 担当 |
